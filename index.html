@@ -1,0 +1,1172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:">
+<title>TeslaCam viewer</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0c0d10;
+  --panel: #16181d;
+  --line: #262a31;
+  --text: #e9eaec;
+  --muted: #8b919b;
+  --dim: #343941;
+  --green: #30d158;
+  --red: #ff453a;
+  --blue: #3e8bff;
+  --chrome: 360px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+[hidden] { display: none !important; }
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+h1 { font-size: 16px; font-weight: 600; margin: 0; }
+#eventName { color: var(--muted); }
+#clock { margin-left: auto; font-variant-numeric: tabular-nums; }
+button, select {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+button:hover, select:hover { border-color: #4a505a; }
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 16px;
+  min-height: 0;
+}
+
+#drop {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--muted);
+  border: 2px dashed var(--line);
+  border-radius: 12px;
+}
+#drop p { margin: 0; }
+#drop .big { font-size: 19px; color: var(--text); }
+#drop .buttons { display: flex; gap: 8px; margin: 6px 0 10px; }
+#message { color: var(--red); }
+.keys { font-size: 12px; max-width: 560px; }
+.keys a { color: var(--text); }
+body.dragging #drop { border-color: var(--blue); }
+body.dragging #grid { outline: 2px dashed var(--blue); outline-offset: 4px; }
+
+#player { display: flex; flex-direction: column; gap: 10px; }
+#grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  width: 100%;
+  max-width: min(100%, calc((100vh - var(--chrome)) * 2.31));
+  margin: 0 auto;
+}
+#grid.four { grid-template-columns: repeat(2, 1fr); max-width: min(100%, calc((100vh - var(--chrome)) * 1.54)); }
+#grid.four .cam[data-cam$="pillar"] { display: none; }
+#grid.four .cam[data-cam="front"] { order: 1; }
+#grid.four .cam[data-cam="back"] { order: 2; }
+#grid.four .cam[data-cam="left_repeater"] { order: 3; }
+#grid.four .cam[data-cam="right_repeater"] { order: 4; }
+#grid.focus { grid-template-columns: repeat(5, 1fr); max-width: min(100%, calc((100vh - var(--chrome)) * 1.28)); }
+#grid.focus.four { grid-template-columns: repeat(3, 1fr); max-width: min(100%, calc((100vh - var(--chrome)) * 1.16)); }
+#grid.focus .cam.big { grid-column: 1 / -1; order: -1; }
+#grid.focus .cam.missing { display: none; }
+.cam {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 1448 / 938;
+  background: #000;
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.cam.big { cursor: zoom-out; }
+.cam video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.cam figcaption {
+  position: absolute;
+  left: 6px;
+  top: 5px;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 55%);
+  color: #d7d9dd;
+}
+.cam.missing video, .cam.broken video { visibility: hidden; }
+.cam.missing::after, .cam.broken::after {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+.cam.missing::after { content: "Missing"; }
+.cam.broken::after { content: "This browser cannot play the clip"; }
+
+#controls { display: flex; align-items: center; gap: 10px; }
+#play { width: 38px; height: 32px; padding: 0; display: grid; place-items: center; }
+#play svg { width: 16px; height: 16px; fill: currentColor; }
+#time { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 96px; }
+#seekWrap { position: relative; flex: 1; display: flex; align-items: center; }
+#seek { width: 100%; margin: 0; accent-color: var(--blue); }
+#ticks { position: absolute; inset: 0; pointer-events: none; }
+#ticks span { position: absolute; top: 2px; bottom: 2px; width: 1px; background: #5a606b; }
+
+#dash { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: opacity .2s;
+}
+.card h2 { align-self: flex-start; margin: 0; font-size: 11px; font-weight: 500; color: var(--muted); }
+.card svg { display: block; }
+.val { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); min-height: 17px; }
+#dash.empty .card { opacity: .35; }
+#dashNote { width: 100%; text-align: center; color: var(--muted); font-size: 12px; min-height: 17px; }
+
+.track { fill: none; stroke: var(--dim); stroke-width: 9; stroke-linecap: round; }
+#speedArc { fill: none; stroke: var(--text); stroke-width: 9; stroke-linecap: round; }
+#speedGauge { cursor: pointer; }
+#speed { font-size: 40px; font-weight: 600; fill: var(--text); font-variant-numeric: tabular-nums; }
+.unit { font-size: 11px; fill: var(--muted); }
+.gear { font-size: 15px; font-weight: 600; fill: var(--dim); }
+.gear.on { fill: var(--text); }
+.arrow { fill: var(--dim); }
+.arrow.on { fill: var(--green); }
+.arrow.on.blink { animation: blink .8s step-end infinite; }
+@keyframes blink { 0% { fill: var(--green); } 50% { fill: var(--dim); } }
+#gasFill { fill: var(--green); }
+#brake { fill: var(--dim); }
+#brake.on { fill: var(--red); }
+.outline { fill: none; stroke: var(--dim); stroke-width: 1.5; }
+.label { font-size: 11px; fill: var(--muted); }
+#wheel { color: #c9ccd2; transition: color .2s; }
+#wheel.auto { color: var(--blue); }
+#ap.on { color: var(--blue); }
+.ring { fill: none; stroke: var(--dim); stroke-width: 1; }
+#gdot { fill: var(--text); }
+.cardinal { font-size: 11px; fill: var(--muted); text-anchor: middle; }
+.cardinal.north { fill: var(--red); }
+#needle { fill: var(--text); }
+#routePath { fill: none; stroke: var(--blue); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; opacity: .8; }
+#car { fill: var(--text); stroke: var(--bg); stroke-width: 1.5; }
+#noRoute { font-size: 12px; fill: var(--muted); text-anchor: middle; }
+
+@media (max-width: 1200px) {
+  :root { --chrome: 320px; }
+  #dash { gap: 8px; }
+  .card { padding: 6px 8px 8px; }
+  .card svg { width: auto; height: 84px; }
+}
+@media (max-width: 900px) {
+  :root { --chrome: 300px; }
+  .card svg { height: 68px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>TeslaCam viewer</h1>
+  <span id="eventName"></span>
+  <select id="eventSelect" hidden aria-label="Event"></select>
+  <span id="clock"></span>
+  <button id="openBtn">Open folder…</button>
+</header>
+
+<main>
+  <section id="drop">
+    <p class="big">Drop a folder from SavedClips or SentryClips here</p>
+    <p>or the whole TeslaCam folder, then pick an event in the list at the top</p>
+    <div class="buttons">
+      <button id="dirBtn">Choose folder…</button>
+      <button id="filesBtn">Choose files…</button>
+    </div>
+    <p id="message"></p>
+    <p class="keys">Space plays and pauses, ← and → jump 5 seconds (30 with Shift), comma and period step one frame.
+      Click a camera to enlarge it, click the speed to switch between km/h and mph.</p>
+    <p class="keys">The clips are read in your browser and never leave your computer.</p>
+    <p class="keys"><a href="https://github.com/mews-se/teslacam-viewer">Source on GitHub</a> · Not affiliated with Tesla, Inc.</p>
+  </section>
+
+  <section id="player" hidden>
+    <div id="grid"></div>
+
+    <div id="controls">
+      <button id="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="playIcon" d="M6 4l14 8-14 8z"/></svg></button>
+      <span id="time">0:00 / 0:00</span>
+      <div id="seekWrap">
+        <input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Position">
+        <div id="ticks"></div>
+      </div>
+      <select id="rate" aria-label="Playback speed">
+        <option value="0.25">0.25×</option>
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+        <option value="4">4×</option>
+      </select>
+    </div>
+
+    <div id="dash">
+      <div class="card">
+        <h2>Pedals</h2>
+        <svg width="96" height="112" viewBox="0 0 96 112">
+          <rect class="outline" x="12" y="6" width="28" height="84" rx="4"/>
+          <rect id="gasFill" x="12" y="90" width="28" height="0" rx="4"/>
+          <rect id="brake" x="56" y="6" width="28" height="84" rx="4"/>
+          <text class="label" x="26" y="106" text-anchor="middle">Accel</text>
+          <text class="label" x="70" y="106" text-anchor="middle">Brake</text>
+        </svg>
+        <div class="val" id="gasText">–</div>
+      </div>
+
+      <div class="card">
+        <h2>Speed</h2>
+        <svg id="speedGauge" width="260" height="150" viewBox="0 0 260 150">
+          <path class="arrow" id="left" d="M14 70 L38 50 V61 H58 V79 H38 V90 Z"/>
+          <path class="arrow" id="right" d="M246 70 L222 50 V61 H202 V79 H222 V90 Z"/>
+          <path class="track" d="M88.99 112.01 A58 58 0 1 1 171.01 112.01"/>
+          <path id="speedArc" pathLength="100" stroke-dasharray="0 100" d="M88.99 112.01 A58 58 0 1 1 171.01 112.01"/>
+          <text id="speed" x="130" y="82" text-anchor="middle">–</text>
+          <text class="unit" id="unit" x="130" y="100" text-anchor="middle">km/h</text>
+          <text class="gear" data-gear="0" x="103" y="140" text-anchor="middle">P</text>
+          <text class="gear" data-gear="2" x="121" y="140" text-anchor="middle">R</text>
+          <text class="gear" data-gear="3" x="139" y="140" text-anchor="middle">N</text>
+          <text class="gear" data-gear="1" x="157" y="140" text-anchor="middle">D</text>
+        </svg>
+      </div>
+
+      <div class="card">
+        <h2>Steering</h2>
+        <svg width="112" height="112" viewBox="-56 -56 112 112">
+          <g id="wheel">
+            <circle r="42" fill="none" stroke="currentColor" stroke-width="8"/>
+            <circle r="11" fill="currentColor"/>
+            <path d="M-39 5 H-11 M11 5 H39 M0 12 V39" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+            <rect x="-3" y="-50" width="6" height="12" rx="2" fill="var(--red)"/>
+          </g>
+        </svg>
+        <div class="val" id="steerText">–</div>
+        <div class="val" id="ap">–</div>
+      </div>
+
+      <div class="card">
+        <h2>G-force</h2>
+        <svg width="112" height="112" viewBox="-56 -56 112 112">
+          <circle class="ring" r="50"/>
+          <circle class="ring" r="33.3"/>
+          <circle class="ring" r="16.7"/>
+          <path class="ring" d="M-50 0 H50 M0 -50 V50"/>
+          <circle id="gdot" r="5"/>
+        </svg>
+        <div class="val" id="gText">–</div>
+      </div>
+
+      <div class="card">
+        <h2>Heading</h2>
+        <svg width="112" height="112" viewBox="-56 -56 112 112">
+          <circle class="ring" r="50"/>
+          <text class="cardinal north" x="0" y="-36">N</text>
+          <text class="cardinal" x="40" y="4">E</text>
+          <text class="cardinal" x="0" y="44">S</text>
+          <text class="cardinal" x="-40" y="4">W</text>
+          <path id="needle" d="M0 -28 L8 8 L0 2 L-8 8 Z"/>
+        </svg>
+        <div class="val" id="headingText">–</div>
+      </div>
+
+      <div class="card">
+        <h2>Route</h2>
+        <svg width="220" height="130" viewBox="0 0 220 130">
+          <path id="routePath" d=""/>
+          <path id="car" d="M0 -8 L6 6 L0 2 L-6 6 Z" visibility="hidden"/>
+          <text id="noRoute" x="110" y="69">No position</text>
+        </svg>
+      </div>
+
+      <div id="dashNote"></div>
+    </div>
+  </section>
+</main>
+
+<input id="pickDir" type="file" webkitdirectory hidden>
+<input id="pickFiles" type="file" multiple accept=".mp4,.json,video/mp4" hidden>
+
+<script>
+const CAMS = ['left_pillar', 'front', 'right_pillar', 'left_repeater', 'back', 'right_repeater'];
+const CAM_NAMES = {
+  front: 'Front', back: 'Back', left_repeater: 'Left repeater', right_repeater: 'Right repeater',
+  left_pillar: 'Left pillar', right_pillar: 'Right pillar',
+};
+const CLIP = /^(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})-(front|back|left_repeater|right_repeater|left_pillar|right_pillar)\.mp4$/i;
+const STAMP = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})$/;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const KINDS = { SavedClips: 'Saved', SentryClips: 'Sentry', RecentClips: 'Recent' };
+const AUTOPILOT = ['', 'FSD', 'Autosteer', 'TACC'];
+const FIELDS = [null, 'version', 'gear', 'frame', 'speed', 'accel', 'steer', 'blinkLeft', 'blinkRight', 'brake',
+  'autopilot', 'lat', 'lon', 'heading', 'ax', 'ay', 'az'];
+const G = 9.81;
+
+const $ = id => document.getElementById(id);
+
+// mp4
+
+const u32 = (b, o) => (b[o] * 2 ** 24) + (b[o + 1] << 16 | b[o + 2] << 8 | b[o + 3]);
+const u64 = (b, o) => u32(b, o) * 2 ** 32 + u32(b, o + 4);
+const fourcc = (b, o) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+
+function* boxes(b, start, end) {
+  let pos = start;
+  while (pos + 8 <= end) {
+    let size = u32(b, pos);
+    let head = 8;
+    if (size === 1) {
+      size = u64(b, pos + 8);
+      head = 16;
+    } else if (size === 0) {
+      size = end - pos;
+    }
+    if (size < head || pos + size > end) return;
+    yield { type: fourcc(b, pos + 4), start: pos + head, end: pos + size };
+    pos += size;
+  }
+}
+
+function child(b, box, type) {
+  for (const c of boxes(b, box.start, box.end)) if (c.type === type) return c;
+  return null;
+}
+
+function descend(b, box, types) {
+  for (const type of types) {
+    box = child(b, box, type);
+    if (!box) return null;
+  }
+  return box;
+}
+
+async function bytes(file, start, end) {
+  return new Uint8Array(await file.slice(start, end).arrayBuffer());
+}
+
+async function readMoov(file) {
+  let pos = 0;
+  while (pos + 8 <= file.size) {
+    const h = await bytes(file, pos, pos + 16);
+    let size = u32(h, 0);
+    let head = 8;
+    if (size === 1) {
+      size = u64(h, 8);
+      head = 16;
+    } else if (size === 0) {
+      size = file.size - pos;
+    }
+    if (size < head) return null;
+    if (fourcc(h, 4) === 'moov') return bytes(file, pos, pos + size);
+    pos += size;
+  }
+  return null;
+}
+
+function editStart(m, trak) {
+  const elst = descend(m, trak, ['edts', 'elst']);
+  if (!elst) return 0;
+  const v1 = m[elst.start] === 1;
+  const n = u32(m, elst.start + 4);
+  let pos = elst.start + 8;
+  for (let i = 0; i < n; i++, pos += v1 ? 20 : 12) {
+    const t = v1 ? (u32(m, pos + 8) | 0) * 2 ** 32 + u32(m, pos + 12) : u32(m, pos + 4) | 0;
+    if (t >= 0) return t;
+  }
+  return 0;
+}
+
+function sampleTable(m, stbl, scale, shift) {
+  const get = type => child(m, stbl, type);
+  const stsd = get('stsd'), stsz = get('stsz'), stsc = get('stsc'), stts = get('stts');
+  const stco = get('stco'), co64 = get('co64'), ctts = get('ctts');
+  if (!stsd || !stsz || !stsc || !stts || !(stco || co64)) return null;
+
+  const entry = boxes(m, stsd.start + 8, stsd.end).next().value;
+  const hevc = !!entry && (entry.type === 'hvc1' || entry.type === 'hev1');
+  let nalLen = 4;
+  if (entry) {
+    const cfg = child(m, { start: entry.start + 78, end: entry.end }, hevc ? 'hvcC' : 'avcC');
+    if (cfg) nalLen = (m[cfg.start + (hevc ? 21 : 4)] & 3) + 1;
+  }
+
+  const n = u32(m, stsz.start + 8);
+  const fixed = u32(m, stsz.start + 4);
+  const sizes = new Float64Array(n);
+  for (let i = 0; i < n; i++) sizes[i] = fixed || u32(m, stsz.start + 12 + 4 * i);
+
+  const chunks = [];
+  if (stco) {
+    for (let i = 0, c = u32(m, stco.start + 4); i < c; i++) chunks.push(u32(m, stco.start + 8 + 4 * i));
+  } else {
+    for (let i = 0, c = u32(m, co64.start + 4); i < c; i++) chunks.push(u64(m, co64.start + 8 + 8 * i));
+  }
+
+  const offsets = new Float64Array(n);
+  const runs = u32(m, stsc.start + 4);
+  let s = 0;
+  for (let r = 0; r < runs; r++) {
+    const p = stsc.start + 8 + 12 * r;
+    const per = u32(m, p + 4);
+    const last = r + 1 < runs ? u32(m, p + 12) : chunks.length + 1;
+    for (let c = u32(m, p); c < last && s < n; c++) {
+      let off = chunks[c - 1];
+      for (let k = 0; k < per && s < n; k++) {
+        offsets[s] = off;
+        off += sizes[s++];
+      }
+    }
+  }
+
+  const times = new Float64Array(n);
+  const deltas = new Float64Array(n);
+  let dts = 0;
+  s = 0;
+  for (let e = 0, c = u32(m, stts.start + 4); e < c; e++) {
+    const count = u32(m, stts.start + 8 + 8 * e);
+    const delta = u32(m, stts.start + 12 + 8 * e);
+    for (let k = 0; k < count && s < n; k++, s++) {
+      times[s] = dts;
+      deltas[s] = delta;
+      dts += delta;
+    }
+  }
+  if (ctts) {
+    s = 0;
+    for (let e = 0, c = u32(m, ctts.start + 4); e < c; e++) {
+      const count = u32(m, ctts.start + 8 + 8 * e);
+      const off = u32(m, ctts.start + 12 + 8 * e) | 0;
+      for (let k = 0; k < count && s < n; k++) times[s++] += off;
+    }
+  }
+  for (let i = 0; i < n; i++) times[i] = (times[i] - shift) / scale;
+  const median = deltas.slice().sort()[n >> 1];
+
+  return { hevc, nalLen, sizes, offsets, times, frameDur: median ? median / scale : 1 / 36 };
+}
+
+function videoTrack(m) {
+  const moov = child(m, { start: 0, end: m.length }, 'moov');
+  if (!moov) return null;
+  for (const trak of boxes(m, moov.start, moov.end)) {
+    if (trak.type !== 'trak') continue;
+    const mdia = child(m, trak, 'mdia');
+    const hdlr = mdia && child(m, mdia, 'hdlr');
+    if (!hdlr || fourcc(m, hdlr.start + 8) !== 'vide') continue;
+    const mdhd = child(m, mdia, 'mdhd');
+    const stbl = descend(m, mdia, ['minf', 'stbl']);
+    if (!mdhd || !stbl) return null;
+    const v1 = m[mdhd.start] === 1;
+    const scale = u32(m, mdhd.start + (v1 ? 20 : 12));
+    const duration = (v1 ? u64(m, mdhd.start + 24) : u32(m, mdhd.start + 16)) / scale;
+    const table = sampleTable(m, stbl, scale, editStart(m, trak));
+    return table && { duration, ...table };
+  }
+  return null;
+}
+
+// sei
+
+function unescape(b) {
+  const out = new Uint8Array(b.length);
+  let n = 0;
+  let zeros = 0;
+  for (const x of b) {
+    if (zeros >= 2 && x === 3) {
+      zeros = 0;
+      continue;
+    }
+    out[n++] = x;
+    zeros = x === 0 ? zeros + 1 : 0;
+  }
+  return out.subarray(0, n);
+}
+
+function decodeMessage(b) {
+  const r = {
+    gear: 0, speed: 0, accel: 0, steer: 0, blinkLeft: false, blinkRight: false, brake: false,
+    autopilot: 0, lat: 0, lon: 0, heading: 0, ax: 0, ay: 0, az: 0,
+  };
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let pos = 0;
+  const varint = () => {
+    let value = 0;
+    let scale = 1;
+    let byte;
+    do {
+      if (pos >= b.length) throw new RangeError('varint');
+      byte = b[pos++];
+      value += (byte & 0x7f) * scale;
+      scale *= 128;
+    } while (byte & 0x80);
+    return value;
+  };
+  try {
+    while (pos < b.length) {
+      const tag = varint();
+      const name = FIELDS[Math.floor(tag / 8)];
+      let value;
+      switch (tag % 8) {
+        case 0: value = varint(); break;
+        case 1: value = view.getFloat64(pos, true); pos += 8; break;
+        case 5: value = view.getFloat32(pos, true); pos += 4; break;
+        case 2: pos += varint(); continue;
+        default: return null;
+      }
+      if (name in r) r[name] = typeof r[name] === 'boolean' ? value !== 0 : value;
+    }
+  } catch {
+    return null;
+  }
+  return r;
+}
+
+// tesla's user_data_unregistered payload has no uuid: a run of 'B' and an 'i', then the protobuf
+function seiRecord(b) {
+  let pos = 0;
+  while (pos < b.length && b[pos] !== 0x80) {
+    let type = 0;
+    let size = 0;
+    while (pos < b.length && b[pos] === 0xff) { type += 255; pos++; }
+    if (pos >= b.length) return null;
+    type += b[pos++];
+    while (pos < b.length && b[pos] === 0xff) { size += 255; pos++; }
+    if (pos >= b.length) return null;
+    size += b[pos++];
+    const end = Math.min(pos + size, b.length);
+    if (type === 5) {
+      let i = pos;
+      while (i < end && b[i] === 0x42) i++;
+      if (i > pos && b[i] === 0x69) {
+        const rec = decodeMessage(b.subarray(i + 1, end));
+        if (rec) return rec;
+      }
+    }
+    pos = end;
+  }
+  return null;
+}
+
+async function readTelemetry(seg) {
+  const track = seg.track;
+  if (!track) return [];
+  const buf = new Uint8Array(await masterFile(seg).arrayBuffer());
+  const { hevc, nalLen, sizes, offsets, times } = track;
+  const out = [];
+  for (let i = 0; i < sizes.length; i++) {
+    let pos = offsets[i];
+    const end = Math.min(pos + sizes[i], buf.length);
+    while (pos + nalLen < end) {
+      let len = 0;
+      for (let k = 0; k < nalLen; k++) len = len * 256 + buf[pos + k];
+      const start = pos + nalLen;
+      pos = start + len;
+      if (len < 2 || pos > end) break;
+      const type = hevc ? (buf[start] >> 1) & 0x3f : buf[start] & 0x1f;
+      if (hevc ? type !== 39 && type !== 40 : type !== 6) continue;
+      const rec = seiRecord(unescape(buf.subarray(start + (hevc ? 2 : 1), pos)));
+      if (rec) {
+        rec.t = times[i];
+        out.push(rec);
+        break;
+      }
+    }
+  }
+  out.sort((a, b) => a.t - b.t);
+  let left = -1;
+  let right = -1;
+  for (const r of out) {
+    left = r.blinkLeft ? (left < 0 ? r.t : left) : -1;
+    right = r.blinkRight ? (right < 0 ? r.t : right) : -1;
+    r.leftSince = left;
+    r.rightSince = right;
+  }
+  return out;
+}
+
+// files
+
+async function walkEntries(roots) {
+  const out = [];
+  const walk = async entry => {
+    if (entry.isFile) {
+      const file = await new Promise((done, fail) => entry.file(done, fail));
+      out.push({ file, path: entry.fullPath.replace(/^\//, '') });
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      for (;;) {
+        const batch = await new Promise((done, fail) => reader.readEntries(done, fail));
+        if (!batch.length) break;
+        for (const e of batch) await walk(e);
+      }
+    }
+  };
+  for (const root of roots) await walk(root);
+  return out;
+}
+
+function stampDate(stamp) {
+  const m = STAMP.exec(stamp);
+  return m && new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+}
+
+const pad = n => String(n).padStart(2, '0');
+
+function formatDate(d, seconds) {
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}` + (seconds ? `:${pad(d.getSeconds())}` : '');
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} ${time}`;
+}
+
+function formatTime(s) {
+  s = Math.max(0, Math.floor(s));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor(s / 60) % 60;
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+function eventLabel(e) {
+  const date = stampDate(e.folder) || stampDate(e.segments[0].stamp);
+  return [formatDate(date, false), e.kind, e.city].filter(Boolean).join(' · ');
+}
+
+async function openFiles(list) {
+  const dirs = new Map();
+  const infos = new Map();
+  for (const { file, path } of list) {
+    const parts = path.split('/');
+    const name = parts.pop();
+    const dir = parts.join('/');
+    if (name === 'event.json') {
+      infos.set(dir, file);
+      continue;
+    }
+    const m = CLIP.exec(name);
+    if (!m) continue;
+    if (!dirs.has(dir)) dirs.set(dir, new Map());
+    const segs = dirs.get(dir);
+    if (!segs.has(m[1])) segs.set(m[1], { stamp: m[1], files: {} });
+    segs.get(m[1]).files[m[2].toLowerCase()] = file;
+  }
+  if (!dirs.size) {
+    $('message').textContent = 'No TeslaCam clips found in what you picked.';
+    return;
+  }
+
+  const found = [];
+  for (const [dir, segs] of dirs) {
+    const parts = dir.split('/');
+    const folder = parts[parts.length - 1];
+    const parent = parts[parts.length - 2] || '';
+    const segments = [...segs.values()].sort((a, b) => a.stamp.localeCompare(b.stamp));
+    const e = { folder, kind: KINDS[parent] || KINDS[folder] || '', city: '', segments };
+    if (infos.has(dir)) {
+      try {
+        e.city = JSON.parse(await infos.get(dir).text()).city || '';
+      } catch {
+        // an unreadable event.json only costs the city name
+      }
+    }
+    found.push(e);
+  }
+  events = found.sort((a, b) => b.segments[0].stamp.localeCompare(a.segments[0].stamp));
+
+  const select = $('eventSelect');
+  select.replaceChildren(...events.map((e, i) => new Option(eventLabel(e), i)));
+  select.hidden = events.length < 2;
+  $('message').textContent = '';
+  await showEvent(events[0]);
+}
+
+// playback
+
+const tiles = {};
+const urls = new WeakMap();
+let events = [];
+let ev = null;
+let segIndex = 0;
+let total = 0;
+let playing = false;
+let rate = 1;
+let focused = null;
+let loadToken = 0;
+let decoding = false;
+let route = null;
+let dashState = '';
+let dragging = false;
+let mph = /^en-(US|GB)$/i.test(navigator.language);
+try {
+  const unit = localStorage.getItem('speedUnit');
+  if (unit) mph = unit === 'mph';
+} catch {
+  // storage can be off for local files
+}
+
+for (const cam of CAMS) {
+  const fig = document.createElement('figure');
+  fig.className = 'cam';
+  fig.dataset.cam = cam;
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.addEventListener('ended', () => { if (video === master()) nextSegment(); });
+  video.addEventListener('error', () => { if (video.getAttribute('src')) fig.classList.add('broken'); });
+  const caption = document.createElement('figcaption');
+  caption.textContent = CAM_NAMES[cam];
+  fig.append(video, caption);
+  fig.addEventListener('click', () => focusCam(cam));
+  $('grid').append(fig);
+  tiles[cam] = { fig, video };
+}
+
+function urlFor(file) {
+  if (!urls.has(file)) urls.set(file, URL.createObjectURL(file));
+  return urls.get(file);
+}
+
+const current = () => ev && ev.segments[segIndex];
+const firstCam = seg => (seg.files.front ? 'front' : CAMS.find(c => seg.files[c]));
+const masterFile = seg => seg.files[firstCam(seg)];
+const master = () => tiles[firstCam(current())].video;
+const active = () => CAMS.filter(c => current().files[c]).map(c => tiles[c].video);
+const globalTime = () => current().start + master().currentTime;
+
+function mediaDuration(file) {
+  return new Promise(done => {
+    const v = document.createElement('video');
+    v.preload = 'metadata';
+    v.onloadedmetadata = () => done(v.duration || 60);
+    v.onerror = () => done(60);
+    v.src = urlFor(file);
+  });
+}
+
+async function readHeader(seg) {
+  if (seg.duration) return;
+  const file = masterFile(seg);
+  try {
+    const moov = await readMoov(file);
+    seg.track = moov && videoTrack(moov);
+  } catch (err) {
+    console.warn(file.name, err);
+    seg.track = null;
+  }
+  seg.duration = seg.track ? seg.track.duration : await mediaDuration(file);
+  seg.frameDur = seg.track ? seg.track.frameDur : 1 / 36;
+}
+
+async function showEvent(e) {
+  if (ev) pauseAll();
+  ev = e;
+  segIndex = 0;
+  $('drop').hidden = true;
+  $('player').hidden = false;
+  $('eventName').textContent = events.length < 2 ? eventLabel(e) : '';
+
+  await Promise.all(e.segments.map(readHeader));
+  if (ev !== e) return;
+  let start = 0;
+  for (const s of e.segments) {
+    s.start = start;
+    start += s.duration;
+  }
+  total = start;
+  $('seek').max = total;
+  $('ticks').replaceChildren(...e.segments.slice(1).map(s => {
+    const tick = document.createElement('span');
+    tick.style.left = `${(s.start / total) * 100}%`;
+    return tick;
+  }));
+  const pillars = e.segments.some(s => s.files.left_pillar || s.files.right_pillar);
+  $('grid').classList.toggle('four', !pillars);
+  if (focused && !pillars && focused.endsWith('pillar')) focusCam(focused);
+
+  updateRoute();
+  await loadSegment(0, 0, false);
+  decodeAll();
+}
+
+async function loadSegment(i, offset, play) {
+  const token = ++loadToken;
+  segIndex = i;
+  const seg = current();
+  const waits = [];
+  for (const cam of CAMS) {
+    const { fig, video } = tiles[cam];
+    const file = seg.files[cam];
+    video.pause();
+    fig.classList.toggle('missing', !file);
+    if (!file) {
+      if (video.getAttribute('src')) {
+        video.removeAttribute('src');
+        video.load();
+      }
+      continue;
+    }
+    const url = urlFor(file);
+    if (video.getAttribute('src') !== url) {
+      fig.classList.remove('broken');
+      video.src = url;
+      waits.push(new Promise(done => {
+        video.onloadedmetadata = done;
+        video.onerror = done;
+      }));
+    }
+  }
+  await Promise.all(waits);
+  if (token !== loadToken) return;
+  for (const v of active()) {
+    v.defaultPlaybackRate = rate;
+    v.playbackRate = rate;
+    v.currentTime = offset;
+  }
+  if (play) playAll();
+  decodeAll();
+}
+
+function nextSegment() {
+  if (segIndex + 1 < ev.segments.length) {
+    loadSegment(segIndex + 1, 0, playing);
+  } else {
+    playing = false;
+    setPlayIcon();
+  }
+}
+
+function playAll() {
+  const m = master();
+  if (m.ended && segIndex === ev.segments.length - 1) {
+    loadSegment(0, 0, true);
+    return;
+  }
+  playing = true;
+  for (const v of active()) {
+    if (v !== m && Math.abs(v.currentTime - m.currentTime) > 0.05) v.currentTime = m.currentTime;
+    v.play().catch(() => {});
+  }
+  setPlayIcon();
+}
+
+function pauseAll() {
+  playing = false;
+  const m = master();
+  for (const v of active()) {
+    v.pause();
+    if (v !== m) v.currentTime = m.currentTime;
+  }
+  setPlayIcon();
+}
+
+function setPlayIcon() {
+  $('playIcon').setAttribute('d', playing ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M6 4l14 8-14 8z');
+  $('play').setAttribute('aria-label', playing ? 'Pause' : 'Play');
+}
+
+function seekGlobal(t) {
+  if (!ev) return;
+  t = Math.max(0, Math.min(t, total - 0.05));
+  let i = ev.segments.findIndex(s => t < s.start + s.duration);
+  if (i < 0) i = ev.segments.length - 1;
+  const offset = t - ev.segments[i].start;
+  if (i !== segIndex) {
+    loadSegment(i, offset, playing);
+    return;
+  }
+  for (const v of active()) v.currentTime = offset;
+}
+
+function step(direction) {
+  if (playing) pauseAll();
+  seekGlobal(globalTime() + direction * current().frameDur);
+}
+
+function focusCam(cam) {
+  focused = focused === cam ? null : cam;
+  $('grid').classList.toggle('focus', !!focused);
+  for (const c of CAMS) tiles[c].fig.classList.toggle('big', c === focused);
+}
+
+async function decodeAll() {
+  if (decoding) return;
+  decoding = true;
+  try {
+    for (;;) {
+      const e = ev;
+      const seg = [e.segments[segIndex], ...e.segments].find(s => s.duration && s.telemetry === undefined);
+      if (!seg) break;
+      try {
+        seg.telemetry = await readTelemetry(seg);
+      } catch (err) {
+        console.warn(masterFile(seg).name, err);
+        seg.telemetry = [];
+      }
+      if (e === ev) updateRoute();
+    }
+  } finally {
+    decoding = false;
+  }
+}
+
+// dashboard
+
+function updateRoute() {
+  const points = [];
+  for (const s of ev.segments) {
+    (s.telemetry || []).forEach((r, i) => {
+      if ((r.lat || r.lon) && i % 9 === 0) points.push([r.lat, r.lon]);
+    });
+  }
+  route = null;
+  $('noRoute').style.display = points.length < 2 ? '' : 'none';
+  if (points.length < 2) {
+    $('routePath').setAttribute('d', '');
+    return;
+  }
+  const lats = points.map(p => p[0]);
+  const lons = points.map(p => p[1]);
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+  const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+  const k = Math.cos(((minLat + maxLat) / 2) * Math.PI / 180);
+  const dx = (maxLon - minLon) * k;
+  const dy = maxLat - minLat;
+  const scale = Math.min(196 / (dx || 1e-9), 106 / (dy || 1e-9));
+  const ox = (220 - dx * scale) / 2;
+  const oy = (130 - dy * scale) / 2;
+  route = (lat, lon) => [ox + (lon - minLon) * k * scale, oy + (maxLat - lat) * scale];
+  $('routePath').setAttribute('d', points.map((p, i) => {
+    const [x, y] = route(p[0], p[1]);
+    return `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+  }).join(''));
+}
+
+function at(list, t) {
+  let lo = 0;
+  let hi = list.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (list[mid].t <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  return list[lo];
+}
+
+function setDashState(state, note) {
+  if (state === dashState) return;
+  dashState = state;
+  $('dash').classList.toggle('empty', state !== 'live');
+  $('dashNote').textContent = note;
+  if (state === 'live') return;
+  for (const id of ['speed', 'gasText', 'steerText', 'ap', 'gText', 'headingText']) $(id).textContent = '–';
+  $('speedArc').setAttribute('stroke-dasharray', '0 100');
+  $('gasFill').setAttribute('y', 90);
+  $('gasFill').setAttribute('height', 0);
+  $('wheel').setAttribute('transform', '');
+  $('gdot').setAttribute('cx', 0);
+  $('gdot').setAttribute('cy', 0);
+  $('needle').setAttribute('transform', '');
+  $('car').setAttribute('visibility', 'hidden');
+  for (const el of document.querySelectorAll('.gear, .arrow, #brake, #ap')) el.classList.remove('on', 'blink');
+  $('wheel').classList.remove('auto');
+}
+
+function setUnitLabel() {
+  $('unit').textContent = mph ? 'mph' : 'km/h';
+}
+setUnitLabel();
+
+function draw(r, t) {
+  const speed = r.speed * (mph ? 2.23694 : 3.6);
+  $('speed').textContent = Math.round(speed);
+  $('speedArc').setAttribute('stroke-dasharray', `${Math.min(speed / (mph ? 100 : 160), 1) * 100} 100`);
+  for (const el of document.querySelectorAll('.gear')) el.classList.toggle('on', +el.dataset.gear === r.gear);
+
+  $('left').classList.toggle('on', r.blinkLeft);
+  $('left').classList.toggle('blink', r.blinkLeft && t - r.leftSince > 0.9);
+  $('right').classList.toggle('on', r.blinkRight);
+  $('right').classList.toggle('blink', r.blinkRight && t - r.rightSince > 0.9);
+
+  const pedal = Math.max(0, Math.min(100, r.accel));
+  $('gasFill').setAttribute('y', 90 - 0.84 * pedal);
+  $('gasFill').setAttribute('height', 0.84 * pedal);
+  $('gasText').textContent = `${Math.round(pedal)} %`;
+  $('brake').classList.toggle('on', r.brake);
+
+  const steer = Math.round(r.steer);
+  $('wheel').setAttribute('transform', `rotate(${r.steer})`);
+  $('wheel').classList.toggle('auto', r.autopilot === 1 || r.autopilot === 2);
+  $('steerText').textContent = steer === 0 ? '0°' : `${Math.abs(steer)}° ${steer > 0 ? 'right' : 'left'}`;
+  const ap = AUTOPILOT[r.autopilot] || '';
+  $('ap').textContent = ap || 'Autopilot off';
+  $('ap').classList.toggle('on', !!ap);
+
+  // in the clips x is to the right and y points backwards
+  const gx = r.ax / G;
+  const gy = r.ay / G;
+  const reach = Math.hypot(gx, gy) * 66.7;
+  const clamp = reach > 50 ? 50 / reach : 1;
+  $('gdot').setAttribute('cx', gx * 66.7 * clamp);
+  $('gdot').setAttribute('cy', gy * 66.7 * clamp);
+  $('gText').textContent = `${(Math.hypot(r.ax, r.ay) / G).toFixed(2)} g`;
+
+  const heading = ((r.heading % 360) + 360) % 360;
+  $('needle').setAttribute('transform', `rotate(${heading})`);
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  $('headingText').textContent = `${Math.round(heading) % 360}° ${dirs[Math.round(heading / 45) % 8]}`;
+
+  if (route && (r.lat || r.lon)) {
+    const [x, y] = route(r.lat, r.lon);
+    $('car').setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${heading})`);
+    $('car').setAttribute('visibility', 'visible');
+  } else {
+    $('car').setAttribute('visibility', 'hidden');
+  }
+}
+
+function render() {
+  const seg = current();
+  const t = master().currentTime;
+  const now = seg.start + t;
+  $('time').textContent = `${formatTime(now)} / ${formatTime(total)}`;
+  if (!dragging) $('seek').value = now;
+  const date = stampDate(seg.stamp);
+  $('clock').textContent = date ? formatDate(new Date(date.getTime() + t * 1000), true) : '';
+
+  if (seg.telemetry === undefined) {
+    setDashState('loading', 'Reading telemetry…');
+  } else if (!seg.telemetry.length) {
+    setDashState('none', 'This clip has no telemetry. Only clips recorded while driving, on firmware 2025.44.25 or later, carry it.');
+  } else {
+    setDashState('live', '');
+    draw(at(seg.telemetry, t), t);
+  }
+}
+
+function tick() {
+  if (ev && current().start !== undefined) {
+    const m = master();
+    if (playing && !m.seeking) {
+      for (const v of active()) {
+        if (v !== m && !v.seeking && Math.abs(v.currentTime - m.currentTime) > 0.25) v.currentTime = m.currentTime;
+      }
+    }
+    render();
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// input
+
+document.addEventListener('dragover', e => {
+  e.preventDefault();
+  document.body.classList.add('dragging');
+});
+document.addEventListener('dragleave', e => {
+  if (!e.relatedTarget) document.body.classList.remove('dragging');
+});
+document.addEventListener('drop', async e => {
+  e.preventDefault();
+  document.body.classList.remove('dragging');
+  const roots = [...e.dataTransfer.items].map(item => item.webkitGetAsEntry && item.webkitGetAsEntry()).filter(Boolean);
+  const list = roots.length
+    ? await walkEntries(roots)
+    : [...e.dataTransfer.files].map(file => ({ file, path: file.name }));
+  openFiles(list);
+});
+
+for (const id of ['pickDir', 'pickFiles']) {
+  $(id).addEventListener('change', e => {
+    const list = [...e.target.files].map(file => ({ file, path: file.webkitRelativePath || file.name }));
+    e.target.value = '';
+    openFiles(list);
+  });
+}
+$('openBtn').addEventListener('click', () => $('pickDir').click());
+$('dirBtn').addEventListener('click', () => $('pickDir').click());
+$('filesBtn').addEventListener('click', () => $('pickFiles').click());
+
+$('eventSelect').addEventListener('change', e => {
+  e.target.blur();
+  showEvent(events[+e.target.value]);
+});
+$('rate').addEventListener('change', e => {
+  rate = +e.target.value;
+  e.target.blur();
+  if (!ev) return;
+  for (const v of active()) {
+    v.defaultPlaybackRate = rate;
+    v.playbackRate = rate;
+  }
+});
+$('play').addEventListener('mousedown', e => e.preventDefault());
+$('speedGauge').addEventListener('click', () => {
+  mph = !mph;
+  setUnitLabel();
+  try {
+    localStorage.setItem('speedUnit', mph ? 'mph' : 'kmh');
+  } catch {
+    // the choice then lasts until the page is closed
+  }
+});
+$('play').addEventListener('click', () => (playing ? pauseAll() : playAll()));
+
+const seek = $('seek');
+seek.addEventListener('pointerdown', () => { dragging = true; });
+window.addEventListener('pointerup', () => { dragging = false; });
+seek.addEventListener('input', () => seekGlobal(+seek.value));
+
+document.addEventListener('keydown', e => {
+  if (!ev || e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'SELECT') return;
+  const jump = e.shiftKey ? 30 : 5;
+  switch (e.key) {
+    case ' ': playing ? pauseAll() : playAll(); break;
+    case 'ArrowLeft': seekGlobal(globalTime() - jump); break;
+    case 'ArrowRight': seekGlobal(globalTime() + jump); break;
+    case ',': step(-1); break;
+    case '.': step(1); break;
+    case 'Escape': if (focused) focusCam(focused); break;
+    default: return;
+  }
+  e.preventDefault();
+});
+</script>
+</body>
+</html>
