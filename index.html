@@ -3,8 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; img-src data:">
 <title>TeslaCam viewer</title>
+<meta name="description" content="Plays TeslaCam clips with all cameras in sync and draws the telemetry stored in them. Runs in the browser, nothing is uploaded.">
+<meta name="theme-color" content="#0c0d10">
+<meta property="og:type" content="website">
+<meta property="og:title" content="TeslaCam viewer">
+<meta property="og:description" content="Dashcam playback with synced cameras and vehicle telemetry">
+<meta property="og:url" content="https://teslacam.martinstockzell.se/">
+<meta property="og:image" content="https://teslacam.martinstockzell.se/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="TeslaCam viewer logo, a steering wheel with a play button">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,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">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 624 624%22 width=%22624%22 height=%22624%22 role=%22img%22%3E%3Ctitle%3ETeslaCam viewer%3C/title%3E%3Cdefs%3E%3ClinearGradient id=%22lime%22 x2=%220%22 y2=%221%22%3E%3Cstop stop-color=%22%23DBFF08%22/%3E%3Cstop offset=%221%22 stop-color=%22%2312D31A%22/%3E%3C/linearGradient%3E%3Cmask id=%22cut%22 maskUnits=%22userSpaceOnUse%22 x=%220%22 y=%220%22 width=%22624%22 height=%22624%22%3E%3Crect width=%22624%22 height=%22624%22 fill=%22white%22/%3E%3Cpath d=%22M272 278 Q272 268 281 273 L349 306 Q359 312 349 318 L281 351 Q272 356 272 346Z%22 fill=%22black%22/%3E%3C/mask%3E%3C/defs%3E%3Crect width=%22100%25%22 height=%22100%25%22 fill=%22%23000%22/%3E%3Ccircle cx=%22312%22 cy=%22312%22 r=%22266%22 fill=%22none%22 stroke=%22url(%23lime)%22 stroke-width=%2223%22/%3E%3Cg mask=%22url(%23cut)%22 fill=%22%23fff%22%3E%3Ccircle cx=%22312%22 cy=%22312%22 r=%22182%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%2240%22/%3E%3Cpath d=%22M140 253 L312 307 L484 253 L485 294 L334 344 L332 493 H292 L290 344 L139 294Z%22/%3E%3Ccircle cx=%22312%22 cy=%22312%22 r=%2277%22/%3E%3C/g%3E%3C/svg%3E">
 <style>
 :root {
   color-scheme: dark;
@@ -36,7 +49,9 @@ header {
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
 }
-h1 { font-size: 16px; font-weight: 600; margin: 0; }
+h1 { font-size: 16px; font-weight: 600; margin: 0; display: flex; align-items: center; gap: 8px; }
+.logo { width: 26px; height: 26px; flex: none; }
+#drop .logo { width: 96px; height: 96px; margin-bottom: 4px; }
 #eventName { color: var(--muted); }
 #clock { margin-left: auto; font-variant-numeric: tabular-nums; }
 button, select {
@@ -198,8 +213,25 @@ body.dragging #grid { outline: 2px dashed var(--blue); outline-offset: 4px; }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="logoRing" x2="0" y2="1"><stop stop-color="#DBFF08"/><stop offset="1" stop-color="#12D31A"/></linearGradient>
+    <mask id="logoCut" maskUnits="userSpaceOnUse" x="0" y="0" width="624" height="624">
+      <rect width="624" height="624" fill="white"/>
+      <path d="M272 278 Q272 268 281 273 L349 306 Q359 312 349 318 L281 351 Q272 356 272 346Z" fill="black"/>
+    </mask>
+  </defs>
+  <symbol id="logo" viewBox="0 0 624 624">
+    <circle cx="312" cy="312" r="266" fill="none" stroke="url(#logoRing)" stroke-width="23"/>
+    <g mask="url(#logoCut)" fill="#fff">
+      <circle cx="312" cy="312" r="182" fill="none" stroke="#fff" stroke-width="40"/>
+      <path d="M140 253 L312 307 L484 253 L485 294 L334 344 L332 493 H292 L290 344 L139 294Z"/>
+      <circle cx="312" cy="312" r="77"/>
+    </g>
+  </symbol>
+</svg>
 <header>
-  <h1>TeslaCam viewer</h1>
+  <h1><svg class="logo" aria-hidden="true"><use href="#logo"/></svg>TeslaCam viewer</h1>
   <span id="eventName"></span>
   <select id="eventSelect" hidden aria-label="Event"></select>
   <span id="clock"></span>
@@ -208,6 +240,7 @@ body.dragging #grid { outline: 2px dashed var(--blue); outline-offset: 4px; }
 
 <main>
   <section id="drop">
+    <svg class="logo" aria-hidden="true"><use href="#logo"/></svg>
     <p class="big">Drop a folder from SavedClips or SentryClips here</p>
     <p>or the whole TeslaCam folder, then pick an event in the list at the top</p>
     <div class="buttons">

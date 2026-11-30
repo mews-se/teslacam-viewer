@@ -1,3 +1,5 @@
+<img src="assets/icon-256.png" width="128" height="128" alt="">
+
 # TeslaCam viewer
 
 Plays TeslaCam clips with all cameras in sync and draws the telemetry the car stores in them: speed, gear, blinkers,
