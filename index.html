@@ -765,7 +765,9 @@ let decoding = false;
 let route = null;
 let dashState = '';
 let dragging = false;
-let mph = /^en-(US|GB)$/i.test(navigator.language);
+// the time zone tells the road signs better than the browser language does
+let mph = /^(US\/|America\/(New_York|Detroit|Kentucky|Indiana|Chicago|Menominee|North_Dakota|Denver|Boise|Phoenix|Los_Angeles|Anchorage|Juneau|Sitka|Metlakatla|Yakutat|Nome|Adak)|Pacific\/Honolulu|Europe\/London)/
+  .test(Intl.DateTimeFormat().resolvedOptions().timeZone || '');
 try {
   const unit = localStorage.getItem('speedUnit');
   if (unit) mph = unit === 'mph';
