@@ -28,6 +28,15 @@ accelerometer's x axis points to the right and its y axis backwards, and the acc
 Space plays and pauses, ← and → jump 5 seconds (30 with Shift), comma and period step one frame and Esc leaves an enlarged
 camera. Click a camera to enlarge it, click the speed to switch between km/h and mph.
 
+## Test clips
+
+`tools/make-test-clips.py` builds two synthetic events with ffmpeg (libx264), one SavedClips event with six cameras and
+telemetry in every frame and one Sentry event without, so the page can be worked on without your own footage:
+
+```
+python3 tools/make-test-clips.py /tmp/teslacam
+```
+
 ## License
 
 MIT. Not affiliated with Tesla, Inc.
