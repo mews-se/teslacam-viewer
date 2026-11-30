@@ -16,6 +16,12 @@ APIs, and its Content-Security-Policy does not allow it to make any network requ
 Tesla writes the data into the video as SEI messages since firmware 2025.44.25, on HW3 and newer. It is only recorded while
 driving, so Sentry clips from a parked car usually have none. Those still play, just with an empty dashboard.
 
+## Getting the clips off the car
+
+[teslausb-lite](https://github.com/mews-se/teslausb-lite) turns a Raspberry Pi into the car's USB drives and uploads Sentry and
+dashcam clips with rclone once the car is home. The clips arrive unchanged, telemetry included, so an uploaded event folder can be
+dropped straight onto this page.
+
 ## How it reads the data
 
 Every video frame carries a user data SEI message with a small protobuf record. The page walks the MP4 sample tables, takes
