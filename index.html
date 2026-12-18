@@ -622,7 +622,7 @@ function seiRecord(b) {
 async function readTelemetry(seg) {
   const track = seg.track;
   if (!track) return [];
-  const buf = new Uint8Array(await masterFile(seg).arrayBuffer());
+  const buf = new Uint8Array(await seg.dataFile.arrayBuffer());
   const { hevc, nalLen, sizes, offsets, times } = track;
   const out = [];
   for (let i = 0; i < sizes.length; i++) {
@@ -761,6 +761,8 @@ let playing = false;
 let rate = 1;
 let focused = null;
 let loadToken = 0;
+// the camera that keeps time, null when none of the segment's clips plays
+let masterCam = null;
 // where the segment that is still loading should start; null once it has loaded
 let target = null;
 let decoding = false;
@@ -786,7 +788,15 @@ for (const cam of CAMS) {
   video.playsInline = true;
   video.preload = 'auto';
   video.addEventListener('ended', () => { if (video === master()) nextSegment(); });
-  video.addEventListener('error', () => { if (video.getAttribute('src')) fig.classList.add('broken'); });
+  video.addEventListener('error', () => {
+    if (!video.getAttribute('src')) return;
+    fig.classList.add('broken');
+    // a time keeper that fails while playing hands over to the next camera
+    if (cam === masterCam && target === null) {
+      pickMaster();
+      if (playing) playAll();
+    }
+  });
   const caption = document.createElement('figcaption');
   caption.textContent = CAM_NAMES[cam];
   fig.append(video, caption);
@@ -800,10 +810,12 @@ function urlFor(file) {
   return urls.get(file);
 }
 
+// the order cameras are tried in as the source of time and telemetry
+const ORDER = ['front', ...CAMS.filter(c => c !== 'front')];
 const current = () => ev && ev.segments[segIndex];
-const firstCam = seg => (seg.files.front ? 'front' : CAMS.find(c => seg.files[c]));
-const masterFile = seg => seg.files[firstCam(seg)];
-const master = () => tiles[firstCam(current())].video;
+const firstCam = seg => ORDER.find(c => seg.files[c]);
+// with nothing playable the first clip still holds the position for the timeline
+const master = () => tiles[masterCam || firstCam(current())].video;
 const active = () => CAMS.filter(c => current().files[c]).map(c => tiles[c].video);
 const ready = () => ev && current().start !== undefined;
 const position = () => (target === null ? master().currentTime : target);
@@ -819,18 +831,31 @@ function mediaDuration(file) {
   });
 }
 
+// the front clip carries the telemetry; when it cannot be parsed the next clip gives the duration
 async function readHeader(seg) {
   if (seg.duration) return;
-  const file = masterFile(seg);
-  try {
-    const moov = await readMoov(file);
-    seg.track = moov && videoTrack(moov);
-  } catch (err) {
-    console.warn(file.name, err);
-    seg.track = null;
+  const files = ORDER.filter(c => seg.files[c]).map(c => seg.files[c]);
+  seg.dataFile = files[0];
+  seg.track = null;
+  for (const file of files) {
+    try {
+      const moov = await readMoov(file);
+      seg.track = moov && videoTrack(moov);
+    } catch (err) {
+      console.warn(file.name, err);
+    }
+    if (seg.track) {
+      seg.dataFile = file;
+      break;
+    }
   }
-  seg.duration = seg.track ? seg.track.duration : await mediaDuration(file);
+  seg.duration = seg.track ? seg.track.duration : await mediaDuration(seg.dataFile);
   seg.frameDur = seg.track ? seg.track.frameDur : 1 / 36;
+}
+
+function pickMaster() {
+  const seg = current();
+  masterCam = ORDER.find(c => seg.files[c] && !tiles[c].video.error) || null;
 }
 
 async function showEvent(e) {
@@ -838,6 +863,7 @@ async function showEvent(e) {
   // drop loads still running for the event shown before
   loadToken++;
   target = null;
+  masterCam = null;
   ev = e;
   segIndex = 0;
   $('drop').hidden = true;
@@ -871,6 +897,7 @@ async function loadSegment(i, offset, play) {
   const token = ++loadToken;
   segIndex = i;
   target = offset;
+  masterCam = null;
   playing = play;
   setPlayIcon();
   const seg = current();
@@ -899,6 +926,7 @@ async function loadSegment(i, offset, play) {
   }
   await Promise.all(waits);
   if (token !== loadToken) return;
+  pickMaster();
   // seeks and play or pause made while loading only changed target and playing
   for (const v of active()) {
     v.defaultPlaybackRate = rate;
@@ -920,17 +948,32 @@ function nextSegment() {
 }
 
 function playAll() {
+  playing = true;
+  setPlayIcon();
+  // a segment still loading starts once it has loaded
+  if (target !== null) return;
+  if (!masterCam) {
+    // none of this segment's clips plays, go on to the next segment
+    if (segIndex + 1 < ev.segments.length) {
+      loadSegment(segIndex + 1, 0, true);
+    } else {
+      playing = false;
+      setPlayIcon();
+    }
+    return;
+  }
   const m = master();
   if (m.ended && segIndex === ev.segments.length - 1) {
     loadSegment(0, 0, true);
     return;
   }
-  playing = true;
   for (const v of active()) {
     if (v !== m && Math.abs(v.currentTime - m.currentTime) > 0.05) v.currentTime = m.currentTime;
-    v.play().catch(() => {});
+    v.play().catch(err => {
+      // a blocked time keeper would leave the button at pause with nothing playing
+      if (v === master() && err.name === 'NotAllowedError') pauseAll();
+    });
   }
-  setPlayIcon();
 }
 
 function pauseAll() {
@@ -984,7 +1027,7 @@ async function decodeAll() {
       try {
         seg.telemetry = await readTelemetry(seg);
       } catch (err) {
-        console.warn(masterFile(seg).name, err);
+        console.warn(seg.dataFile.name, err);
         seg.telemetry = [];
       }
       if (e === ev) updateRoute();
