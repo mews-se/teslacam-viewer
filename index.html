@@ -761,6 +761,8 @@ let playing = false;
 let rate = 1;
 let focused = null;
 let loadToken = 0;
+// where the segment that is still loading should start; null once it has loaded
+let target = null;
 let decoding = false;
 let route = null;
 let dashState = '';
@@ -803,7 +805,9 @@ const firstCam = seg => (seg.files.front ? 'front' : CAMS.find(c => seg.files[c]
 const masterFile = seg => seg.files[firstCam(seg)];
 const master = () => tiles[firstCam(current())].video;
 const active = () => CAMS.filter(c => current().files[c]).map(c => tiles[c].video);
-const globalTime = () => current().start + master().currentTime;
+const ready = () => ev && current().start !== undefined;
+const position = () => (target === null ? master().currentTime : target);
+const globalTime = () => current().start + position();
 
 function mediaDuration(file) {
   return new Promise(done => {
@@ -831,6 +835,9 @@ async function readHeader(seg) {
 
 async function showEvent(e) {
   if (ev) pauseAll();
+  // drop loads still running for the event shown before
+  loadToken++;
+  target = null;
   ev = e;
   segIndex = 0;
   $('drop').hidden = true;
@@ -863,6 +870,9 @@ async function showEvent(e) {
 async function loadSegment(i, offset, play) {
   const token = ++loadToken;
   segIndex = i;
+  target = offset;
+  playing = play;
+  setPlayIcon();
   const seg = current();
   const waits = [];
   for (const cam of CAMS) {
@@ -889,12 +899,14 @@ async function loadSegment(i, offset, play) {
   }
   await Promise.all(waits);
   if (token !== loadToken) return;
+  // seeks and play or pause made while loading only changed target and playing
   for (const v of active()) {
     v.defaultPlaybackRate = rate;
     v.playbackRate = rate;
-    v.currentTime = offset;
+    v.currentTime = target;
   }
-  if (play) playAll();
+  target = null;
+  if (playing) playAll();
   decodeAll();
 }
 
@@ -937,7 +949,7 @@ function setPlayIcon() {
 }
 
 function seekGlobal(t) {
-  if (!ev) return;
+  if (!ready()) return;
   t = Math.max(0, Math.min(t, total - 0.05));
   let i = ev.segments.findIndex(s => t < s.start + s.duration);
   if (i < 0) i = ev.segments.length - 1;
@@ -946,6 +958,7 @@ function seekGlobal(t) {
     loadSegment(i, offset, playing);
     return;
   }
+  if (target !== null) target = offset;
   for (const v of active()) v.currentTime = offset;
 }
 
@@ -1098,7 +1111,7 @@ function draw(r, t) {
 
 function render() {
   const seg = current();
-  const t = master().currentTime;
+  const t = position();
   const now = seg.start + t;
   $('time').textContent = `${formatTime(now)} / ${formatTime(total)}`;
   if (!dragging) $('seek').value = now;
@@ -1116,9 +1129,9 @@ function render() {
 }
 
 function tick() {
-  if (ev && current().start !== undefined) {
+  if (ready()) {
     const m = master();
-    if (playing && !m.seeking) {
+    if (playing && target === null && !m.seeking) {
       for (const v of active()) {
         if (v !== m && !v.seeking && Math.abs(v.currentTime - m.currentTime) > 0.25) v.currentTime = m.currentTime;
       }
@@ -1182,7 +1195,9 @@ $('speedGauge').addEventListener('click', () => {
     // the choice then lasts until the page is closed
   }
 });
-$('play').addEventListener('click', () => (playing ? pauseAll() : playAll()));
+$('play').addEventListener('click', () => {
+  if (ready()) playing ? pauseAll() : playAll();
+});
 
 const seek = $('seek');
 seek.addEventListener('pointerdown', () => { dragging = true; });
@@ -1190,7 +1205,7 @@ window.addEventListener('pointerup', () => { dragging = false; });
 seek.addEventListener('input', () => seekGlobal(+seek.value));
 
 document.addEventListener('keydown', e => {
-  if (!ev || e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'SELECT') return;
+  if (!ready() || e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === 'SELECT') return;
   const jump = e.shiftKey ? 30 : 5;
   switch (e.key) {
     case ' ': playing ? pauseAll() : playAll(); break;
