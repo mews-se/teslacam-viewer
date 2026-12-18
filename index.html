@@ -1030,6 +1030,7 @@ async function decodeAll() {
         console.warn(seg.dataFile.name, err);
         seg.telemetry = [];
       }
+      seg.hold = holdTime(seg.telemetry, seg.frameDur);
       if (e === ev) updateRoute();
     }
   } finally {
@@ -1069,7 +1070,14 @@ function updateRoute() {
   }).join(''));
 }
 
-function at(list, t) {
+// how long a record stands for: a few times the spacing of the records, or of the frames
+function holdTime(list, frameDur) {
+  const gaps = list.slice(1).map((r, i) => r.t - list[i].t).sort((a, b) => a - b);
+  return 3 * Math.max(frameDur, gaps[gaps.length >> 1] || 0);
+}
+
+// the record for time t, or null where the clip has none that close
+function at(list, t, hold) {
   let lo = 0;
   let hi = list.length - 1;
   while (lo < hi) {
@@ -1077,7 +1085,8 @@ function at(list, t) {
     if (list[mid].t <= t) lo = mid;
     else hi = mid - 1;
   }
-  return list[lo];
+  const r = list[lo];
+  return Math.abs(t - r.t) <= hold ? r : null;
 }
 
 function setDashState(state, note) {
@@ -1166,8 +1175,13 @@ function render() {
   } else if (!seg.telemetry.length) {
     setDashState('none', 'This clip has no telemetry. Only clips recorded while driving, on firmware 2025.44.25 or later, carry it.');
   } else {
-    setDashState('live', '');
-    draw(at(seg.telemetry, t), t);
+    const r = at(seg.telemetry, t, seg.hold);
+    if (r) {
+      setDashState('live', '');
+      draw(r, t);
+    } else {
+      setDashState('gap', 'No telemetry was recorded for this moment.');
+    }
   }
 }
 
